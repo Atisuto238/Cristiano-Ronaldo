@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CR7 — The King</title>
+<meta name="description" content="Cristiano Ronaldo. Portugal. No. 7. Legend." />
+
+<!-- Preload both hero artworks so the crown reveal has zero flicker -->
+<link rel="preload" as="image" href="hero-base.png" />
+<link rel="preload" as="image" href="hero-crown.png" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+
+<style>
+/* ============================================================
+   TOKENS
+   ============================================================ */
+:root {
+  --oxblood-deep: #1c0507;
+  --oxblood: #35090e;
+  --oxblood-lift: #4a1015;
+  --ink-muted: #6b3a3c;        /* wordmark resting state */
+  --gold: #d9a83c;             /* wordmark crowned state */
+  --gold-bright: #f3cf7a;
+  --cyan: #35e0ee;             /* rim-light accent */
+  --paper: #efe6da;
+  --paper-dim: rgba(239, 230, 218, 0.55);
+
+  --font-display: "Anton", sans-serif;
+  --font-serif: "Fraunces", serif;
+  --font-mono: "IBM Plex Mono", monospace;
+  --font-body: "Inter", sans-serif;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+body {
+  background: var(--oxblood-deep);
+  color: var(--paper);
+  font-family: var(--font-body);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: var(--gold); color: var(--oxblood-deep); }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px;
+  clip-path: inset(50%); overflow: hidden; white-space: nowrap;
+}
+
+/* ============================================================
+   INTRO OVERLAY — click-to-enter, then sound + text sequence,
+   then fades out to reveal the hero. Plays once per session.
+   ============================================================ */
+.intro {
+  position: fixed; inset: 0; z-index: 200;
+  background: #0a0203;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+.intro::before {
+  /* subtle warm vignette so it doesn't read as pure black */
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse 60% 55% at 50% 50%,
+    rgba(74, 16, 21, 0.5) 0%, transparent 70%);
+  pointer-events: none;
+}
+.intro.is-done {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.9s ease;
+}
+
+/* Skip link, top-right */
+.intro__skip {
+  position: absolute; top: 28px; right: clamp(24px, 4vw, 56px);
+  background: transparent; border: 0;
+  color: var(--paper-dim);
+  font-family: var(--font-mono);
+  font-size: 11px; letter-spacing: 0.3em; text-indent: 0.3em;
+  text-transform: uppercase; cursor: pointer;
+  padding: 8px 4px;
+  transition: color 0.3s ease;
+}
+.intro__skip:hover { color: var(--paper); }
+
+/* Enter button — centered, disappears when playback starts */
+.intro__enter {
+  position: relative; z-index: 3;
+  background: transparent; border: 0; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center;
+  gap: 22px; padding: 20px;
+  transition: opacity 0.35s ease;
+}
+.intro.is-playing .intro__enter {
+  opacity: 0; pointer-events: none;
+}
+.intro__enter-icon {
+  position: relative;
+  width: 92px; height: 92px;
+  border: 1px solid var(--gold);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--gold);
+  background: rgba(217, 168, 60, 0.06);
+  transition: background 0.3s ease, transform 0.3s ease;
+}
+.intro__enter-icon svg {
+  width: 26px; height: 26px;
+  margin-left: 5px;   /* optical centering for the play triangle */
+}
+.intro__enter-icon::before {
+  /* slow pulsing ring to draw the eye */
+  content: ""; position: absolute; inset: -1px;
+  border: 1px solid var(--gold);
+  border-radius: 50%;
+  animation: introPulse 2.4s ease-out infinite;
+}
+@keyframes introPulse {
+  0%   { opacity: 0.7; transform: scale(1); }
+  100% { opacity: 0;   transform: scale(1.7); }
+}
+.intro__enter:hover .intro__enter-icon {
+  background: rgba(217, 168, 60, 0.16);
+  transform: scale(1.05);
+}
+.intro__enter-label {
+  font-family: var(--font-mono); font-size: 11px;
+  letter-spacing: 0.5em; text-indent: 0.5em;
+  text-transform: uppercase; color: var(--paper);
+}
+.intro__enter-hint {
+  font-family: var(--font-mono); font-size: 9px;
+  letter-spacing: 0.4em; text-indent: 0.4em;
+  text-transform: uppercase; color: var(--paper-dim);
+}
+
+/* Text stage — the three lines all share this centered box, JS animates */
+.intro__stage {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px; pointer-events: none;
+}
+.intro__line {
+  position: absolute;
+  opacity: 0;
+  color: var(--paper);
+  text-align: center;
+  white-space: nowrap;
+}
+.intro__line--hello,
+.intro__line--name {
+  font-family: var(--font-serif);
+  font-size: clamp(32px, 5.5vw, 76px);
+  font-weight: 340;
+  letter-spacing: -0.01em;
+}
+.intro__line--name em { color: var(--gold); font-style: normal; }
+
+/* The "Suiiiiiiii" line — massive gold, individual letters animate */
+.intro__line--sui {
+  font-family: var(--font-display);
+  font-size: clamp(80px, 16vw, 260px);
+  color: var(--gold);
+  letter-spacing: 0.02em;
+  line-height: 1;
+  text-shadow:
+    0 0 80px rgba(217, 168, 60, 0.55),
+    0 0 30px rgba(217, 168, 60, 0.35);
+  display: flex; justify-content: center;
+  max-width: 95vw;
+}
+.intro__line--sui span {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(60px) scale(0.5);
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro__enter-icon::before { animation: none; }
+}
+.nav {
+  position: fixed; inset: 0 0 auto 0; z-index: 50;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 28px clamp(24px, 4vw, 56px);
+  mix-blend-mode: normal;
+}
+.nav__logo {
+  font-family: var(--font-display);
+  font-size: 22px; letter-spacing: 0.06em;
+  color: var(--paper); text-decoration: none;
+}
+.nav__logo span { color: var(--gold); }
+.nav__right { display: flex; align-items: center; gap: clamp(18px, 3vw, 40px); }
+.nav__link {
+  font-size: 12px; font-weight: 500; letter-spacing: 0.22em;
+  text-transform: uppercase; text-decoration: none;
+  color: var(--paper-dim);
+  transition: color 0.3s ease;
+}
+.nav__link:hover { color: var(--paper); }
+.nav__cta {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.18em;
+  text-transform: uppercase; text-decoration: none;
+  color: var(--oxblood-deep); background: var(--paper);
+  padding: 10px 20px; border-radius: 999px;
+  transition: background 0.3s ease, color 0.3s ease;
+}
+.nav__cta:hover { background: var(--gold); }
+@media (max-width: 640px) { .nav__link { display: none; } }
+
+/* ============================================================
+   HERO
+   ============================================================ */
+.hero {
+  position: relative;
+  height: 100vh; height: 100svh;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 80% 65% at 50% 42%, var(--oxblood-lift) 0%, var(--oxblood) 48%, var(--oxblood-deep) 100%);
+}
+/* faint vignette so the subject reads first */
+.hero::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 70% 60% at 50% 45%, transparent 55%, rgba(10, 2, 3, 0.55) 100%);
+}
+
+/* kicker sits above the portrait, near the top */
+.hero__type {
+  position: absolute; inset: 0; z-index: 1;
+  display: flex; flex-direction: column;
+  align-items: center;
+  padding-top: 16vh;
+  pointer-events: none;
+}
+.hero__kicker {
+  font-family: var(--font-mono);
+  font-size: clamp(10px, 1.1vw, 13px);
+  letter-spacing: 0.55em; text-indent: 0.55em;
+  text-transform: uppercase;
+  color: var(--paper-dim);
+}
+
+/* ============================================================
+   AMBIENT BACKGROUND: drifting light auras + rising gold embers
+   All motion is pure CSS keyframes → GPU-accelerated transforms,
+   no JS per-frame cost. Ember count/positions are randomized in JS.
+   ============================================================ */
+.hero__bg {
+  position: absolute; inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Drifting light auras — 3 huge soft blobs, each on its own slow loop.
+   Semi-transparent radial gradients over the dark background read as
+   atmospheric light rather than distinct shapes. */
+.hero__glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
+  will-change: transform;
+}
+.hero__glow--1 {
+  width: 60vw; height: 60vw;
+  left: -18%; top: -22%;
+  background: radial-gradient(circle, rgba(217, 168, 60, 0.22) 0%, rgba(217, 168, 60, 0) 62%);
+  animation: drift1 34s ease-in-out infinite alternate;
+}
+.hero__glow--2 {
+  width: 50vw; height: 50vw;
+  right: -14%; top: 20%;
+  background: radial-gradient(circle, rgba(190, 45, 65, 0.45) 0%, rgba(190, 45, 65, 0) 58%);
+  animation: drift2 44s ease-in-out infinite alternate;
+}
+.hero__glow--3 {
+  width: 65vw; height: 65vw;
+  left: 25%; bottom: -28%;
+  background: radial-gradient(circle, rgba(217, 168, 60, 0.18) 0%, rgba(217, 168, 60, 0) 60%);
+  animation: drift3 40s ease-in-out infinite alternate;
+}
+@keyframes drift1 {
+  0%   { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(14vw, 8vh) scale(1.18); }
+}
+@keyframes drift2 {
+  0%   { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(-12vw, 14vh) scale(1.12); }
+}
+@keyframes drift3 {
+  0%   { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(-16vw, -10vh) scale(1.22); }
+}
+
+/* Rising gold embers — tiny soft dots, generated in JS, each with
+   randomized size/duration/delay/horizontal-drift for organic feel. */
+.hero__embers { position: absolute; inset: 0; }
+.ember {
+  position: absolute;
+  bottom: -12px;
+  background: radial-gradient(circle,
+    rgba(243, 207, 122, 0.95) 0%,
+    rgba(243, 207, 122, 0) 70%);
+  border-radius: 50%;
+  animation: rise linear infinite;
+  will-change: transform, opacity;
+}
+@keyframes rise {
+  0%   { transform: translate(0, 0);                       opacity: 0; }
+  10%  {                                                    opacity: 1; }
+  90%  {                                                    opacity: 1; }
+  100% { transform: translate(var(--drift, 30px), -110vh); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero__glow, .ember { animation: none !important; }
+}
+
+/* portrait stack sits ON TOP of the type */
+.hero__stage {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.portrait-stack {
+  position: relative;
+  height: min(92vh, 92svh);
+  aspect-ratio: 1376 / 768;   /* native artwork ratio — both layers align pixel-perfect */
+  max-width: 100vw;
+  margin-bottom: 2vh;
+}
+.portrait-stack img {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: contain;
+  -webkit-user-drag: none; user-select: none;
+}
+.portrait-stack .portrait--base {
+  will-change: transform;
+}
+
+/* ------------------------------------------------------------------
+   Spotlight reveal — the crown image is fully opaque but MASKED with
+   a soft radial gradient. JS updates --mx / --my / --r each frame in a
+   rAF loop (lerped for the premium lag). At rest --r is 0 → mask is
+   fully transparent → crown fully hidden. Only the circular region
+   under the cursor becomes visible, with a feathered edge.
+   GPU-accelerated: only the mask parameters change per frame.
+   ------------------------------------------------------------------ */
+.portrait-stack .portrait--crown {
+  opacity: 1;
+  will-change: mask-image, -webkit-mask-image;
+
+  --mx: -400px;   /* mask center X (in stack-local coords) */
+  --my: -400px;   /* mask center Y */
+  --r:  0px;      /* reveal radius: 0 = fully hidden */
+
+  -webkit-mask-image:
+    radial-gradient(circle var(--r) at var(--mx) var(--my),
+      #000 0%,
+      #000 30%,
+      rgba(0, 0, 0, 0) 100%);
+          mask-image:
+    radial-gradient(circle var(--r) at var(--mx) var(--my),
+      #000 0%,
+      #000 30%,
+      rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-repeat: no-repeat;
+          mask-repeat: no-repeat;
+}
+
+/* metadata block, bottom-left */
+.hero__meta {
+  position: absolute; left: clamp(24px, 4vw, 56px); bottom: 40px; z-index: 3;
+  font-family: var(--font-mono);
+  font-size: 11px; letter-spacing: 0.14em;
+  font-variant-caps: all-small-caps;
+  color: var(--paper-dim);
+  line-height: 1.9;
+}
+.hero__meta strong { color: var(--paper); font-weight: 500; }
+
+/* scroll indicator, bottom-right */
+.hero__scroll {
+  position: absolute; right: clamp(24px, 4vw, 56px); bottom: 40px; z-index: 3;
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+}
+.hero__scroll-label {
+  font-family: var(--font-mono); font-size: 10px;
+  letter-spacing: 0.4em; text-indent: 0.4em;
+  color: var(--paper-dim);
+  writing-mode: vertical-rl;
+}
+.hero__scroll-line {
+  width: 1px; height: 56px;
+  background: linear-gradient(to bottom, var(--paper-dim), transparent);
+  overflow: hidden; position: relative;
+}
+.hero__scroll-line::after {
+  content: ""; position: absolute; left: 0; top: -100%;
+  width: 100%; height: 100%;
+  background: var(--gold);
+  animation: scrollPulse 2.2s ease-in-out infinite;
+}
+@keyframes scrollPulse { to { top: 100%; } }
+@media (prefers-reduced-motion: reduce) { .hero__scroll-line::after { animation: none; } }
+
+/* ============================================================
+   BELOW THE FOLD
+   ============================================================ */
+.quote {
+  padding: clamp(120px, 18vh, 220px) clamp(24px, 6vw, 90px);
+  max-width: 1300px;
+}
+.quote__rule {
+  width: 72px; height: 1px; border: 0;
+  background: var(--gold);
+  margin-bottom: clamp(32px, 5vh, 56px);
+}
+.quote__text {
+  font-family: var(--font-serif);
+  font-weight: 340;
+  font-size: clamp(44px, 8.5vw, 122px);
+  line-height: 1.04;
+  letter-spacing: -0.015em;
+  color: var(--paper);
+  text-wrap: balance;
+}
+.quote__text em { font-style: italic; color: var(--gold); }
+.quote__attr {
+  margin-top: clamp(28px, 4vh, 44px);
+  font-family: var(--font-mono);
+  font-size: 12px; letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--paper-dim);
+}
+
+.stats {
+  border-top: 1px solid rgba(239, 230, 218, 0.1);
+  border-bottom: 1px solid rgba(239, 230, 218, 0.1);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.stat {
+  padding: clamp(40px, 7vh, 72px) clamp(20px, 3vw, 48px);
+  border-left: 1px solid rgba(239, 230, 218, 0.1);
+}
+.stat:first-child { border-left: 0; }
+.stat__num {
+  font-family: var(--font-display);
+  font-size: clamp(44px, 6vw, 92px);
+  line-height: 1;
+  color: var(--paper);
+}
+.stat__num sup { font-size: 0.45em; color: var(--gold); vertical-align: super; }
+.stat__label {
+  margin-top: 14px;
+  font-family: var(--font-mono);
+  font-size: 10px; letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--paper-dim);
+}
+@media (max-width: 760px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .stat:nth-child(3) { border-left: 0; }
+  .stat:nth-child(n+3) { border-top: 1px solid rgba(239, 230, 218, 0.1); }
+}
+
+/* reveal-on-scroll base state (JS animates in; static if reduced motion) */
+.reveal { opacity: 0; transform: translateY(28px); }
+@media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; } }
+
+/* ============================================================
+   FOOTER
+   ============================================================ */
+.footer {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 20px;
+  padding: 48px clamp(24px, 4vw, 56px);
+}
+.footer__copy {
+  font-family: var(--font-mono); font-size: 11px;
+  letter-spacing: 0.16em; color: var(--paper-dim);
+}
+.footer__social { display: flex; gap: 22px; }
+.footer__social a { color: var(--paper-dim); transition: color 0.3s ease; }
+.footer__social a:hover { color: var(--gold); }
+.footer__social svg { width: 18px; height: 18px; display: block; }
+</style>
+</head>
+<body>
+
+<!-- ==================== INTRO OVERLAY ==================== -->
+<div class="intro" id="intro" role="dialog" aria-modal="true" aria-label="Welcome — press to enter">
+  <button class="intro__skip" id="introSkip" type="button">Skip intro</button>
+
+  <button class="intro__enter" id="introEnter" type="button" aria-label="Enter site with sound">
+    <span class="intro__enter-icon" aria-hidden="true">
+      <svg viewBox="0 0 20 20" fill="currentColor"><path d="M5 3l12 7-12 7V3z"/></svg>
+    </span>
+    <span class="intro__enter-label">Press to enter</span>
+    <span class="intro__enter-hint">Sound on</span>
+  </button>
+
+  <div class="intro__stage" aria-hidden="true">
+    <div class="intro__line intro__line--hello">Hello.</div>
+    <div class="intro__line intro__line--name">I am Cristiano Ronaldo.</div>
+    <div class="intro__line intro__line--sui" id="suiLine"></div>
+  </div>
+</div>
+
+<!-- ==================== NAV ==================== -->
+<header class="nav">
+  <a class="nav__logo" href="#">CR<span>7</span></a>
+  <nav class="nav__right" aria-label="Primary">
+    <a class="nav__link" href="#quote">Career</a>
+    <a class="nav__link" href="#stats">Records</a>
+    <a class="nav__link" href="#footer">Legacy</a>
+    <a class="nav__cta" href="#stats">Follow</a>
+  </nav>
+</header>
+
+<!-- ==================== HERO ==================== -->
+<section class="hero" id="hero">
+
+  <!-- Kicker line -->
+  <div class="hero__type" aria-hidden="true">
+    <p class="hero__kicker">Portugal &middot; No. 7 &middot; Legend</p>
+  </div>
+
+  <!-- Ambient background animation: drifting light auras + rising embers -->
+  <div class="hero__bg" aria-hidden="true">
+    <div class="hero__glow hero__glow--1"></div>
+    <div class="hero__glow hero__glow--2"></div>
+    <div class="hero__glow hero__glow--3"></div>
+    <div class="hero__embers" id="embers"></div>
+  </div>
+
+  <!-- Portrait stack: base + crown layers, pixel-aligned -->
+  <div class="hero__stage">
+    <div class="portrait-stack" id="portraitStack" role="button" tabindex="0"
+         aria-pressed="false" aria-label="Reveal the crown">
+      <img class="portrait--base" id="portraitBase" src="hero-base.png"
+           alt="Portrait of Cristiano Ronaldo" />
+      <img class="portrait--crown" id="portraitCrown" src="hero-crown.png"
+           alt="Portrait of Cristiano Ronaldo wearing a golden jeweled crown"
+           aria-hidden="true" />
+    </div>
+  </div>
+
+  <!-- Metadata block, bottom-left -->
+  <div class="hero__meta">
+    <strong>Goals</strong>: 900+ &nbsp;/&nbsp; <strong>Trophies</strong>: 34 &nbsp;/&nbsp; <strong>Ballon d&rsquo;Or</strong>: 5
+  </div>
+
+  <!-- Scroll indicator, bottom-right -->
+  <div class="hero__scroll" aria-hidden="true">
+    <span class="hero__scroll-label">Scroll</span>
+    <span class="hero__scroll-line"></span>
+  </div>
+</section>
+
+<!-- Polite live region for crown state announcements -->
+<div class="visually-hidden" aria-live="polite" id="liveRegion"></div>
+
+<!-- ==================== QUOTE ==================== -->
+<section class="quote" id="quote">
+  <hr class="quote__rule" />
+  <blockquote>
+    <p class="quote__text reveal">Talent without <em>work</em> is nothing.</p>
+    <footer class="quote__attr reveal">&mdash; Cristiano Ronaldo</footer>
+  </blockquote>
+</section>
+
+<!-- ==================== STATS STRIP ==================== -->
+<section class="stats" id="stats">
+  <div class="stat reveal"><div class="stat__num"><span data-count="900">0</span><sup>+</sup></div><div class="stat__label">Career Goals</div></div>
+  <div class="stat reveal"><div class="stat__num"><span data-count="34">0</span></div><div class="stat__label">Major Trophies</div></div>
+  <div class="stat reveal"><div class="stat__num"><span data-count="5">0</span></div><div class="stat__label">Ballon d&rsquo;Or</div></div>
+  <div class="stat reveal"><div class="stat__num"><span data-count="220">0</span><sup>+</sup></div><div class="stat__label">Portugal Caps</div></div>
+</section>
+
+<!-- ==================== FOOTER ==================== -->
+<footer class="footer" id="footer">
+  <span class="footer__copy">&copy; 2026 CR7 &mdash; The King. All rights reserved.</span>
+  <div class="footer__social">
+    <a href="#" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="0.9" fill="currentColor" stroke="none"/></svg></a>
+    <a href="#" aria-label="X"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.8 3h3l-6.9 7.9L22 21h-6.4l-5-6.1L4.9 21h-3l7.4-8.5L2 3h6.6l4.5 5.6L17.8 3Zm-1.1 16.2h1.7L7.7 4.7H5.9l10.8 14.5Z"/></svg></a>
+    <a href="#" aria-label="YouTube"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="5.5" width="19" height="13" rx="3.5"/><path d="M10.2 9.3v5.4l4.8-2.7-4.8-2.7Z" fill="currentColor" stroke="none"/></svg></a>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script>
+/* ================================================================
+   ANIMATION LOGIC
+   Sections:
+     1. Environment flags (reduced motion / touch)
+     2. Spotlight reveal — rAF-lerped mask on the crown layer
+        - Cursor position and radius are interpolated each frame so
+          the mask lags slightly behind the cursor (premium feel).
+        - Uses CSS custom properties on the crown image; the actual
+          drawing is a GPU-accelerated radial-gradient mask.
+     3. Touch + keyboard fallbacks (spotlight requires hover)
+     4. Scroll reveals + stat count-ups (unchanged)
+   ================================================================ */
+(() => {
+  "use strict";
+
+  /* ---------- 1. Environment flags ---------- */
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const touchDevice   = window.matchMedia("(hover: none)").matches;
+
+  const stack     = document.getElementById("portraitStack");
+  const crownImg  = document.getElementById("portraitCrown");
+  const live      = document.getElementById("liveRegion");
+
+  /* ---------- 2. Spotlight reveal ----------
+     The crown layer is fully opaque but masked with a radial gradient.
+     Each frame we lerp cursor position + radius toward their targets
+     and write --mx / --my / --r on the crown element. The mask stops
+     go 0% solid → 55% solid → 100% transparent, so the edge feathers
+     naturally over ~45% of the radius (about 58px of feather at r=128). */
+
+  const REVEAL_RADIUS = 200;    // active radius (px) — generous spotlight
+  const POS_LERP      = 0.08;   // cursor-follow smoothing — lower = more weight/trail
+  const RAD_LERP      = 0.05;   // radius grow/shrink — slow, cinematic bloom (~1s)
+
+  const state = {
+    tx: -400, ty: -400,   // target mask center (stack-local coords)
+    cx: -400, cy: -400,   // current (lerped) mask center
+    tr: 0,   cr: 0,       // target / current radius
+    active: false,
+    rafId: null,
+  };
+
+  const writeMask = () => {
+    crownImg.style.setProperty("--mx", state.cx + "px");
+    crownImg.style.setProperty("--my", state.cy + "px");
+    crownImg.style.setProperty("--r",  state.cr + "px");
+  };
+
+  const tick = () => {
+    state.cx += (state.tx - state.cx) * POS_LERP;
+    state.cy += (state.ty - state.cy) * POS_LERP;
+    state.cr += (state.tr - state.cr) * RAD_LERP;
+    writeMask();
+
+    // Keep looping while active, or while the radius is still shrinking on exit.
+    if (state.active || state.cr > 0.3) {
+      state.rafId = requestAnimationFrame(tick);
+    } else {
+      // Fully collapsed — snap to 0 and stop the loop.
+      state.cr = 0;
+      writeMask();
+      state.rafId = null;
+    }
+  };
+
+  const startLoop = () => {
+    if (state.rafId == null) state.rafId = requestAnimationFrame(tick);
+  };
+
+  const stackCoords = (e) => {
+    const r = stack.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+
+  const onEnter = (e) => {
+    const { x, y } = stackCoords(e);
+    // Snap position on enter so the reveal grows in place, not from stale coords.
+    state.tx = state.cx = x;
+    state.ty = state.cy = y;
+    state.tr = REVEAL_RADIUS;
+    state.active = true;
+    stack.setAttribute("aria-pressed", "true");
+    live.textContent = "Crown revealed";
+    startLoop();
+  };
+
+  const onMove = (e) => {
+    if (!state.active) return;
+    const { x, y } = stackCoords(e);
+    state.tx = x;
+    state.ty = y;
+  };
+
+  const onLeave = () => {
+    state.tr = 0;
+    state.active = false;
+    stack.setAttribute("aria-pressed", "false");
+    live.textContent = "Crown hidden";
+    startLoop();
+  };
+
+  if (!touchDevice && !reducedMotion) {
+    stack.addEventListener("mouseenter", onEnter);
+    stack.addEventListener("mousemove",  onMove);
+    stack.addEventListener("mouseleave", onLeave);
+  }
+
+  /* ---------- 3. Touch + keyboard fallbacks ----------
+     The spotlight is a pointer-lag effect that doesn't translate to
+     finger taps or keyboard users, so we fall back to a plain
+     opacity toggle of the whole crown layer. ---------- */
+  const setFallbackShown = (shown) => {
+    // Disable the mask entirely and use opacity for the fallback path.
+    crownImg.style.webkitMaskImage = "none";
+    crownImg.style.maskImage       = "none";
+    crownImg.style.transition      = "opacity 400ms ease";
+    crownImg.style.opacity         = shown ? "1" : "0";
+    stack.setAttribute("aria-pressed", shown ? "true" : "false");
+    live.textContent = shown ? "Crown revealed" : "Crown hidden";
+  };
+
+  if (touchDevice || reducedMotion) {
+    // Start with crown hidden so the base portrait shows on load.
+    crownImg.style.opacity = "0";
+  }
+
+  if (touchDevice) {
+    let shown = false;
+    stack.setAttribute("aria-label", "Tap to toggle the crown");
+    stack.addEventListener("click", () => { shown = !shown; setFallbackShown(shown); });
+  }
+
+  // Keyboard: Enter / Space toggles the crown (works for all input types).
+  stack.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    const shown = stack.getAttribute("aria-pressed") !== "true";
+    setFallbackShown(shown);
+  });
+
+  /* ---------- INTRO OVERLAY ----------
+     Sequence: user clicks "Press to enter" → sound starts + text
+     animates through "Hello." → "I am Cristiano Ronaldo." → "Suiiiiiiii"
+     → overlay fades out to reveal the hero.
+     Audio strategy: try suii.mp3 first, fall back to SpeechSynthesis,
+     silent if both unavailable. Only plays once per session. ---------- */
+  (() => {
+    const intro    = document.getElementById("intro");
+    const enterBtn = document.getElementById("introEnter");
+    const skipBtn  = document.getElementById("introSkip");
+    const suiLine  = document.getElementById("suiLine");
+    if (!intro) return;
+
+    // Skip immediately if already played this session
+    if (sessionStorage.getItem("cr7-intro-seen") === "1") {
+      intro.remove();
+      return;
+    }
+
+    // Build the "Suiiiiiiii" letters as individual spans for the stagger
+    const SUI = "SUIIIIIIII";   // 2 + 8 = 10 chars
+    SUI.split("").forEach((ch) => {
+      const s = document.createElement("span");
+      s.textContent = ch;
+      suiLine.appendChild(s);
+    });
+
+    const dismiss = () => {
+      intro.classList.add("is-done");
+      sessionStorage.setItem("cr7-intro-seen", "1");
+      setTimeout(() => intro.remove(), 950);
+    };
+
+    skipBtn.addEventListener("click", () => {
+      try { speechSynthesis.cancel(); } catch (e) {}
+      dismiss();
+    });
+
+    /* Audio: preload the mp3 immediately. On click we simply try to
+       play it — if the promise resolves, we're on the audio-driven
+       path; if it rejects (missing file, codec, autoplay policy) we
+       fall back to speech-synth. This is far more reliable than
+       probing canplaythrough, which doesn't fire consistently on
+       file:// URLs or across browsers. */
+    const sharedAudio = new Audio("suii.mp3");
+    sharedAudio.preload = "auto";
+
+    const speak = (text, rate = 1, pitch = 1) => {
+      if (!("speechSynthesis" in window)) return;
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = rate; u.pitch = pitch; u.volume = 1;
+      speechSynthesis.speak(u);
+    };
+
+    /* =========================================================
+       CUE POINTS — audio-driven sync.
+       These are the timestamps (in SECONDS) inside your suii.mp3
+       at which each visual cue should fire. Edit these to match
+       your file. Open the mp3 in any player, read the timestamps
+       off the scrubber, plug them in here. Order matters, don't
+       skip a cue. The animation waits for the audio.
+
+       Default guesses — TUNE THESE TO YOUR FILE.
+       ========================================================= */
+    const CUES = {
+      helloIn:   0.10,   // "Hello." appears
+      helloOut:  1.20,   // "Hello." fades out
+      nameIn:    1.40,   // "I am Cristiano Ronaldo." appears
+      nameOut:   3.20,   // that line fades out
+      suiIn:     3.40,   // "SUIIIII" letters start exploding in
+      endHold:   6.00,   // when to start the final fade-to-hero
+    };
+
+    /* Animation actions triggered by cues. Each is idempotent. */
+    const anims = {
+      _fired: new Set(),
+      fire(name, fn) {
+        if (this._fired.has(name)) return;
+        this._fired.add(name);
+        fn();
+      },
+      helloIn()  { this.fire("helloIn",  () => gsap.fromTo(".intro__line--hello", { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: "power2.out" })); },
+      helloOut() { this.fire("helloOut", () => gsap.to(".intro__line--hello", { y: -18, opacity: 0, duration: 0.5, ease: "power2.in" })); },
+      nameIn()   { this.fire("nameIn",   () => gsap.fromTo(".intro__line--name", { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: "power2.out" })); },
+      nameOut()  { this.fire("nameOut",  () => gsap.to(".intro__line--name", { y: -18, opacity: 0, duration: 0.5, ease: "power2.in" })); },
+      suiIn()    {
+        this.fire("suiIn", () => {
+          gsap.set(".intro__line--sui", { opacity: 1 });
+          gsap.to(".intro__line--sui span", {
+            opacity: 1, y: 0, scale: 1,
+            duration: 0.55, ease: "back.out(1.8)",
+            stagger: 0.09
+          });
+          // Crescendo breathe
+          gsap.to(".intro__line--sui", { scale: 1.08, duration: 0.5, ease: "power2.inOut", delay: 1.2 });
+          gsap.to(".intro__line--sui", { scale: 1,    duration: 0.5, ease: "power2.inOut", delay: 1.7 });
+        });
+      },
+    };
+
+    /* Path A — audio-driven: the mp3 plays and its timeupdate event
+       drives every animation cue. This is the perfect-sync path. */
+    const runAudioDriven = () => {
+      const a = sharedAudio;
+      const onTick = () => {
+        const t = a.currentTime;
+        if (t >= CUES.helloIn)  anims.helloIn();
+        if (t >= CUES.helloOut) anims.helloOut();
+        if (t >= CUES.nameIn)   anims.nameIn();
+        if (t >= CUES.nameOut)  anims.nameOut();
+        if (t >= CUES.suiIn)    anims.suiIn();
+        if (t >= CUES.endHold)  { a.removeEventListener("timeupdate", onTick); dismiss(); }
+      };
+      a.addEventListener("timeupdate", onTick);
+      // Safety net: if the audio ends before endHold, still dismiss.
+      a.addEventListener("ended", () => { anims.suiIn(); setTimeout(dismiss, 1200); }, { once: true });
+    };
+
+    /* Path B — audio blocked or missing: fixed timeline + speech-synth. */
+    const runFallback = () => {
+      speak("Hello. I am Cristiano Ronaldo.", 0.95);
+      const tl = gsap.timeline({ onComplete: dismiss });
+      tl.call(() => anims.helloIn(),  null, 0.15)
+        .call(() => anims.helloOut(), null, 1.6)
+        .call(() => anims.nameIn(),   null, 1.9)
+        .call(() => anims.nameOut(),  null, 3.7)
+        .call(() => { anims.suiIn(); speak("Suiiiiiiii", 0.55, 1.3); }, null, 4.0)
+        .to({}, { duration: 2.8 });
+    };
+
+    enterBtn.addEventListener("click", async () => {
+      intro.classList.add("is-playing");
+      // Try the mp3 first. If .play() resolves, we sync animations to
+      // audio.currentTime. If it rejects (missing/blocked/codec), fallback.
+      try {
+        sharedAudio.currentTime = 0;
+        await sharedAudio.play();
+        runAudioDriven();
+      } catch (err) {
+        console.warn("[intro] suii.mp3 could not play — falling back to speech synthesis. Reason:", err && err.message);
+        runFallback();
+      }
+    });
+
+    // If reduced motion, still show the sequence but instantly and no sound
+    if (reducedMotion) {
+      enterBtn.querySelector(".intro__enter-hint").textContent = "Reduced motion";
+    }
+  })();
+
+  /* ---------- Ambient background: spawn gold embers ---------- */
+  const embersRoot = document.getElementById("embers");
+  if (embersRoot && !reducedMotion) {
+    const EMBER_COUNT = 26;
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < EMBER_COUNT; i++) {
+      const e = document.createElement("div");
+      e.className = "ember";
+      const size = 1.5 + Math.random() * 3;           // 1.5–4.5px
+      const dur  = 14 + Math.random() * 16;           // 14–30s rise
+      const dly  = -Math.random() * 30;               // negative → staggered mid-cycle so field is full at load
+      const drift = (Math.random() * 140 - 70) + "px"; // ±70px horizontal sway
+      e.style.left = (Math.random() * 100) + "%";
+      e.style.width = e.style.height = size + "px";
+      e.style.animationDuration = dur + "s";
+      e.style.animationDelay = dly + "s";
+      e.style.setProperty("--drift", drift);
+      frag.appendChild(e);
+    }
+    embersRoot.appendChild(frag);
+  }
+
+  /* ---------- Scroll reveals + stat count-ups ---------- */
+  const counters = document.querySelectorAll("[data-count]");
+  const runCount = (el) => {
+    const target = +el.dataset.count;
+    if (reducedMotion) { el.textContent = target; return; }
+    const obj = { v: 0 };
+    gsap.to(obj, {
+      v: target, duration: 1.6, ease: "power2.out",
+      onUpdate: () => { el.textContent = Math.round(obj.v); }
+    });
+  };
+
+  if (reducedMotion) {
+    counters.forEach(runCount);
+  } else {
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        gsap.to(entry.target, { opacity: 1, y: 0, duration: 0.9, ease: "power3.out" });
+        entry.target.querySelectorAll("[data-count]").forEach(runCount);
+        io.unobserve(entry.target);
+      });
+    }, { threshold: 0.25 });
+    document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+
+    // Gentle entrance for the hero on load.
+    gsap.from(".portrait-stack", { opacity: 0, y: 30, duration: 1.1, ease: "power3.out", delay: 0.15 });
+    gsap.from(".hero__kicker",   { opacity: 0, duration: 0.9, delay: 0.35 });
+    gsap.from(".hero__meta, .hero__scroll", { opacity: 0, duration: 0.9, delay: 0.6 });
+  }
+})();
+</script>
+</body>
+</html>
